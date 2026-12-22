@@ -16,7 +16,6 @@
  */
 package com.android.launcher3.lineage.trust;
 
-import android.app.AppLockData;
 import android.app.AppLockManager;
 import android.content.Context;
 
@@ -57,6 +56,10 @@ public class AppLockHelper {
 
     public boolean isPackageProtected(@NonNull String packageName) {
         return mAppLockManager.isPackageProtected(packageName);
+    }
+
+    List<String> getHiddenPackages() {
+        return mAppLockManager.getHiddenPackages();
     }
 
     public int getHiddenPackagesCount() {

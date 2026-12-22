@@ -213,6 +213,13 @@
             tools:node="remove" />
 
         <activity
+            android:name="com.android.launcher3.lineage.trust.HiddenSpaceActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/hidden_space_title"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+
+        <activity
             android:name="com.android.launcher3.lineage.trust.TrustAppsActivity"
             android:label="@string/trust_apps_manager_name"
             android:permission="android.permission.MANAGE_APP_LOCK"
