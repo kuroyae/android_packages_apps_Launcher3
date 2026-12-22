@@ -80,6 +80,9 @@ import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
+import com.android.launcher3.lineage.trust.HiddenSpaceActivity;
+import com.android.launcher3.lineage.trust.SpreadGesture;
+
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
@@ -2121,8 +2124,43 @@ public class Launcher extends StatefulActivity<LauncherState>
         return (event.getKeyCode() == KeyEvent.KEYCODE_HOME) || super.dispatchKeyEvent(event);
     }
 
+    private final SpreadGesture mSpreadGesture = new SpreadGesture();
+    private boolean mConsumeSpread;
+
+    private boolean handleSpread(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) mConsumeSpread = false;
+        if (mConsumeSpread) return true;
+        if (event.getPointerCount() != 2 || !isInState(NORMAL)
+                || mStateManager.isInTransition() || mDragController.isDragging()
+                || getTopOpenViewWithType(this, TYPE_ALL) != null
+                || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
+                || event.getToolType(1) != MotionEvent.TOOL_TYPE_FINGER) {
+            mSpreadGesture.reset();
+            return false;
+        }
+        float span = (float) Math.hypot(event.getX(0) - event.getX(1),
+                event.getY(0) - event.getY(1)) / getResources().getDisplayMetrics().density;
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            mSpreadGesture.begin(span);
+        } else if (action != MotionEvent.ACTION_MOVE) {
+            mSpreadGesture.reset();
+        } else if (mSpreadGesture.update(span)) {
+            mConsumeSpread = true;
+            mTouchInProgress = false;
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            startActivity(new Intent(this, HiddenSpaceActivity.class));
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (handleSpread(ev)) return true;
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
                 mTouchInProgress = true;

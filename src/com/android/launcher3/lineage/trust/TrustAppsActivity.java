@@ -27,6 +27,7 @@ import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
@@ -62,6 +63,7 @@ public class TrustAppsActivity extends Activity implements
     @Override
     protected void onCreate(@Nullable Bundle savedInstance) {
         super.onCreate(savedInstance);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         ActionBar actionBar = getActionBar();
         if (actionBar != null) {
@@ -85,6 +87,13 @@ public class TrustAppsActivity extends Activity implements
         showOnBoarding(false);
 
         new LoadTrustComponentsTask(mAppLockHelper, getPackageManager(), this, this).execute();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Returning through Recents must not bypass the entry point's authentication.
+        if (!isChangingConfigurations()) finish();
     }
 
     @Override
