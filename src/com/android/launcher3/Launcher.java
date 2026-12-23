@@ -2144,7 +2144,9 @@ public class Launcher extends StatefulActivity<LauncherState>
         float centerX = (event.getX(0) + event.getX(1)) / 2 / density;
         float centerY = (event.getY(0) + event.getY(1)) / 2 / density;
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
-            if (!mConsumeSpread) mSpreadGesture.begin(span, centerX, centerY);
+            if (!mConsumeSpread && Utilities.isHiddenSpaceGestureEnabled(this)) {
+                mSpreadGesture.begin(span, centerX, centerY);
+            }
             return mConsumeSpread;
         } else if (action != MotionEvent.ACTION_MOVE) {
             mSpreadGesture.reset();

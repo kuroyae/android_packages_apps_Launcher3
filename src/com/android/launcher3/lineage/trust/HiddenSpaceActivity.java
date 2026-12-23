@@ -13,16 +13,24 @@ import android.graphics.drawable.Drawable;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Bundle;
 import android.os.CancellationSignal;
-import android.view.Gravity;
+import android.os.Process;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.GridLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.R;
+import com.android.launcher3.icons.BitmapInfo;
+import com.android.launcher3.icons.IconCache;
+import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.util.Executors;
 
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -76,59 +84,103 @@ public final class HiddenSpaceActivity extends Activity {
             return;
         }
         mLoading = true;
-        Executors.UI_HELPER_EXECUTOR.execute(this::loadApps);
+        Executors.MODEL_EXECUTOR.execute(this::loadApps);
     }
 
+    // Runs on the model thread, which IconCache requires.
     private void loadApps() {
         PackageManager pm = getPackageManager();
-        List<ResolveInfo> apps = new ArrayList<>();
+        IconCache iconCache = LauncherAppState.getInstance(this).getIconCache();
+        List<AppInfo> apps = new ArrayList<>();
         for (String pkg : AppLockHelper.getInstance(getApplicationContext()).getHiddenPackages()) {
             Intent launch = pm.getLaunchIntentForPackage(pkg);
             if (launch == null) continue;
             ResolveInfo info = pm.resolveActivity(launch, 0);
-            if (info != null && info.activityInfo.exported) apps.add(info);
+            if (info == null || !info.activityInfo.exported) continue;
+            AppInfo app = new AppInfo(launch.getComponent(), info.loadLabel(pm),
+                    Process.myUserHandle(), launch);
+            iconCache.getTitleAndIcon(app, false /* useLowResIcon */);
+            if (TextUtils.isEmpty(app.title)) app.title = info.loadLabel(pm);
+            apps.add(app);
         }
-        apps.sort(new ResolveInfo.DisplayNameComparator(pm));
+        Collator collator = Collator.getInstance();
+        apps.sort((a, b) -> collator.compare(a.title.toString(), b.title.toString()));
         runOnUiThread(() -> showApps(apps));
     }
 
-    private void showApps(List<ResolveInfo> apps) {
+    private void showApps(List<AppInfo> apps) {
         if (isFinishing() || isDestroyed() || !mUnlocked) return;
         setContentView(R.layout.hidden_space);
         findViewById(R.id.manage_hidden).setOnClickListener(v ->
                 open(new Intent(this, TrustAppsActivity.class)));
+        fillGrid(apps);
         GridLayout grid = findViewById(R.id.hidden_grid);
-        grid.setColumnCount(Math.max(1, Math.min(5,
-                (getResources().getConfiguration().screenWidthDp - 32) / 78)));
-        if (!apps.isEmpty()) findViewById(R.id.empty_hidden).setVisibility(View.GONE);
-        int size = Math.round(48 * getResources().getDisplayMetrics().density);
-        for (ResolveInfo app : apps) {
-            TextView tile = new TextView(this);
-            tile.setText(app.loadLabel(getPackageManager()));
-            tile.setGravity(Gravity.CENTER);
-            tile.setLines(2);
-            tile.setPadding(0, size / 3, 0, size / 3);
-            Drawable icon = app.loadIcon(getPackageManager());
-            icon.setBounds(0, 0, size, size);
-            tile.setCompoundDrawables(null, icon, null, null);
-            tile.setCompoundDrawablePadding(size / 6);
-            tile.setOnClickListener(v -> open(getPackageManager()
-                    .getLaunchIntentForPackage(app.activityInfo.packageName)));
-            GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-            params.width = 0;
-            params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            grid.addView(tile, params);
-        }
-        // Keep a partial first row aligned with the full grid.
-        for (int i = apps.size(); i < grid.getColumnCount(); i++) {
-            GridLayout.LayoutParams spacer = new GridLayout.LayoutParams();
-            spacer.width = 0;
-            spacer.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            grid.addView(new View(this), spacer);
-        }
         grid.setScaleX(0.9f);
         grid.setScaleY(0.9f);
         grid.animate().scaleX(1).scaleY(1).setDuration(180).start();
+    }
+
+    private void fillGrid(List<AppInfo> apps) {
+        findViewById(R.id.empty_hidden).setVisibility(apps.isEmpty() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.hidden_hint).setVisibility(apps.isEmpty() ? View.GONE : View.VISIBLE);
+        GridLayout grid = findViewById(R.id.hidden_grid);
+        grid.removeAllViews();
+        grid.setColumnCount(Math.max(1, Math.min(5,
+                (getResources().getConfiguration().screenWidthDp - 32) / 78)));
+        int size = Math.round(48 * getResources().getDisplayMetrics().density);
+        for (AppInfo app : apps) {
+            TextView tile = (TextView) getLayoutInflater().inflate(
+                    R.layout.hidden_space_item, grid, false);
+            tile.setText(app.title);
+            Drawable icon = app.newIcon(this, BitmapInfo.FLAG_THEMED);
+            icon.setBounds(0, 0, size, size);
+            tile.setCompoundDrawables(null, icon, null, null);
+            tile.setOnClickListener(v -> open(app.intent));
+            tile.setOnLongClickListener(v -> {
+                PopupMenu menu = new PopupMenu(this, v);
+                menu.getMenu().add(R.string.hidden_space_unhide);
+                menu.setOnMenuItemClickListener(item -> {
+                    unhide(app, apps);
+                    return true;
+                });
+                menu.show();
+                return true;
+            });
+            grid.addView(tile, cellParams());
+        }
+        // Keep a partial first row aligned with the full grid.
+        for (int i = apps.size(); i < grid.getColumnCount(); i++) {
+            grid.addView(new View(this), cellParams());
+        }
+    }
+
+    private static GridLayout.LayoutParams cellParams() {
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+        params.width = 0;
+        params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+        return params;
+    }
+
+    private void unhide(AppInfo app, List<AppInfo> apps) {
+        if (!mUnlocked || !apps.remove(app)) return;
+        fillGrid(apps);
+        AppLockHelper helper = AppLockHelper.getInstance(getApplicationContext());
+        String pkg = app.componentName.getPackageName();
+        Executors.UI_HELPER_EXECUTOR.execute(() -> {
+            helper.setShouldHideApp(pkg, false);
+            // AppLock applies the change asynchronously, reloading too early keeps the app hidden.
+            for (int i = 0; i < 20 && helper.isPackageHidden(pkg); i++) {
+                SystemClock.sleep(50);
+            }
+            boolean done = !helper.isPackageHidden(pkg);
+            Executors.MAIN_EXECUTOR.execute(() -> {
+                Toast.makeText(getApplicationContext(), done
+                        ? getString(R.string.hidden_space_unhidden, app.title)
+                        : getString(R.string.hidden_space_unhide_error), Toast.LENGTH_SHORT).show();
+                LauncherAppState state = LauncherAppState.getInstanceNoCreate();
+                if (done && state != null) state.getModel().forceReload();
+            });
+        });
     }
 
     private void open(Intent intent) {

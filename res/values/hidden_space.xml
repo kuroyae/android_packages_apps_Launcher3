@@ -3,4 +3,10 @@
     <string name="hidden_space_manage">Manage apps</string>
     <string name="hidden_space_empty">No hidden apps to open. Tap Manage apps to choose apps.</string>
     <string name="hidden_space_error">Could not open hidden apps</string>
+    <string name="hidden_space_hint">Touch and hold an app to unhide it</string>
+    <string name="hidden_space_unhide">Unhide</string>
+    <string name="hidden_space_unhidden">%1$s is no longer hidden</string>
+    <string name="hidden_space_gesture_title">Hidden apps gesture</string>
+    <string name="hidden_space_gesture_summary">Spread two fingers on the home screen to open hidden apps</string>
+    <string name="hidden_space_unhide_error">Could not unhide the app</string>
 </resources>

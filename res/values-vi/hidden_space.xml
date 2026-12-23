@@ -3,4 +3,10 @@
     <string name="hidden_space_manage">Quản lý ứng dụng</string>
     <string name="hidden_space_empty">Chưa có ứng dụng ẩn nào để mở. Nhấn Quản lý ứng dụng để chọn.</string>
     <string name="hidden_space_error">Không thể mở ứng dụng ẩn</string>
+    <string name="hidden_space_hint">Nhấn giữ ứng dụng để bỏ ẩn</string>
+    <string name="hidden_space_unhide">Bỏ ẩn</string>
+    <string name="hidden_space_unhidden">Đã bỏ ẩn %1$s</string>
+    <string name="hidden_space_gesture_title">Cử chỉ mở ứng dụng ẩn</string>
+    <string name="hidden_space_gesture_summary">Tách hai ngón tay trên màn hình chính để mở kho ứng dụng ẩn</string>
+    <string name="hidden_space_unhide_error">Không thể bỏ ẩn ứng dụng</string>
 </resources>

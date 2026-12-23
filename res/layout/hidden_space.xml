@@ -8,6 +8,11 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:padding="24dp" android:gravity="center"
         android:text="@string/hidden_space_empty" />
+    <TextView android:id="@+id/hidden_hint"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="8dp" android:gravity="center"
+        android:textColor="?android:attr/textColorSecondary"
+        android:text="@string/hidden_space_hint" />
     <ScrollView android:layout_width="match_parent" android:layout_height="match_parent">
         <GridLayout android:id="@+id/hidden_grid"
             android:layout_width="match_parent" android:layout_height="wrap_content"

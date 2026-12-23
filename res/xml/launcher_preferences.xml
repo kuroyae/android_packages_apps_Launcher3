@@ -165,6 +165,13 @@
             android:persistent="true"/>
 
         <SwitchPreference
+            android:key="pref_hidden_space_gesture"
+            android:title="@string/hidden_space_gesture_title"
+            android:summary="@string/hidden_space_gesture_summary"
+            android:defaultValue="true"
+            android:persistent="true"/>
+
+        <SwitchPreference
             android:key="pref_faster_sb_expansion"
             android:title="@string/faster_sb_expansion_title"
             android:summary="@string/faster_sb_expansion_summary"

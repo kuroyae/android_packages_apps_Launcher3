@@ -147,6 +147,7 @@ public final class Utilities {
     public static final int EDGE_NAV_BAR = 1 << 8;
 
     public static final String KEY_DT_GESTURE = "pref_dt_gesture";
+    public static final String KEY_HIDDEN_SPACE_GESTURE = "pref_hidden_space_gesture";
     public static final String KEY_HOTSEAT_QSB = "pref_hotseat_qsb";
 
     public static final String GSA_PACKAGE = "com.google.android.googlequicksearchbox";
@@ -783,6 +784,11 @@ public final class Utilities {
     public static boolean isDoubleTapGestureEnabled(Context context) {
         SharedPreferences prefs = LauncherPrefs.getPrefs(context.getApplicationContext());
         return prefs.getBoolean(KEY_DT_GESTURE, true);
+    }
+
+    public static boolean isHiddenSpaceGestureEnabled(Context context) {
+        SharedPreferences prefs = LauncherPrefs.getPrefs(context.getApplicationContext());
+        return prefs.getBoolean(KEY_HIDDEN_SPACE_GESTURE, true);
     }
 
     public static boolean isWorkspaceEditAllowed(Context context) {
