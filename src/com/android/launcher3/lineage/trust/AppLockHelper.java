@@ -58,7 +58,7 @@ public class AppLockHelper {
         return mAppLockManager.isPackageProtected(packageName);
     }
 
-    List<String> getHiddenPackages() {
+    public List<String> getHiddenPackages() {
         return mAppLockManager.getHiddenPackages();
     }
 

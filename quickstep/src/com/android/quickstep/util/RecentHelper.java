@@ -14,6 +14,7 @@ import android.util.Log;
 
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.lineage.trust.AppLockHelper;
 import com.android.quickstep.TaskUtilLockState;
 import com.android.quickstep.TaskUtils;
 import com.android.quickstep.views.RecentsView;
@@ -42,7 +43,9 @@ public class RecentHelper {
             // TODO Add support even launcher is not default
             Launcher launcher = Launcher.getLauncher(context);
             RecentsView recentsView = launcher.getOverviewPanel();
-            int taskViewCount = recentsView.getTaskViewCount();
+            // Hidden apps have no card but still take up slots in the raw list below.
+            int taskViewCount = recentsView.getTaskViewCount()
+                    + AppLockHelper.getInstance(context).getHiddenPackagesCount();
             int currentUserId = Process.myUserHandle().getIdentifier();
             for (int i = 0; i <= taskViewCount; i++) {
                 try {

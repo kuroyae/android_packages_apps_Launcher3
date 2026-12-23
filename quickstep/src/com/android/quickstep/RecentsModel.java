@@ -34,6 +34,7 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.icons.IconProvider;
 import com.android.launcher3.icons.IconProvider.IconChangeListener;
+import com.android.launcher3.lineage.trust.AppLockHelper;
 import com.android.launcher3.util.Executors.SimpleThreadFactory;
 import com.android.launcher3.util.MainThreadInitializedObject;
 import com.android.quickstep.util.GroupTask;
@@ -50,6 +51,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -77,7 +79,8 @@ public class RecentsModel implements IconChangeListener, TaskStackChangeListener
         mContext = context;
         mTaskList = new RecentTasksList(MAIN_EXECUTOR,
                 context.getSystemService(KeyguardManager.class),
-                SystemUiProxy.INSTANCE.get(context));
+                SystemUiProxy.INSTANCE.get(context),
+                () -> AppLockHelper.getInstance(context).getHiddenPackages());
 
         IconProvider iconProvider = IconProvider.INSTANCE.get(context);
         mIconCache = new TaskIconCache(context, RECENTS_MODEL_EXECUTOR, iconProvider);
@@ -121,6 +124,15 @@ public class RecentsModel implements IconChangeListener, TaskStackChangeListener
      */
     public int getTasks(Consumer<ArrayList<GroupTask>> callback, Predicate<GroupTask> filter) {
         return mTaskList.getTasks(false /* loadKeysOnly */, callback, filter);
+    }
+
+    /**
+     * @param keepHidden Returns true for the id of a task to include even if its app is hidden
+     * @see #getTasks(Consumer, Predicate)
+     */
+    public int getTasks(Consumer<ArrayList<GroupTask>> callback, Predicate<GroupTask> filter,
+            IntPredicate keepHidden) {
+        return mTaskList.getTasks(false /* loadKeysOnly */, callback, filter, keepHidden);
     }
 
     /**

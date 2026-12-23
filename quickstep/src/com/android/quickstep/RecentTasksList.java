@@ -44,8 +44,13 @@ import com.android.wm.shell.util.SplitBounds;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -59,6 +64,7 @@ public class RecentTasksList {
     private final KeyguardManager mKeyguardManager;
     private final LooperExecutor mMainThreadExecutor;
     private final SystemUiProxy mSysUiProxy;
+    private final Supplier<List<String>> mHiddenPackages;
 
     // The list change id, increments as the task list changes in the system
     private int mChangeId;
@@ -74,6 +80,15 @@ public class RecentTasksList {
     private ArrayList<ActivityManager.RunningTaskInfo> mRunningTasks;
     public RecentTasksList(LooperExecutor mainThreadExecutor, KeyguardManager keyguardManager,
             SystemUiProxy sysUiProxy) {
+        this(mainThreadExecutor, keyguardManager, sysUiProxy, Collections::emptyList);
+    }
+
+    /**
+     * @param hiddenPackages Supplies the AppLock hidden apps, called on a background thread.
+     */
+    public RecentTasksList(LooperExecutor mainThreadExecutor, KeyguardManager keyguardManager,
+            SystemUiProxy sysUiProxy, Supplier<List<String>> hiddenPackages) {
+        mHiddenPackages = hiddenPackages;
         mMainThreadExecutor = mainThreadExecutor;
         mKeyguardManager = keyguardManager;
         mChangeId = 1;
@@ -131,6 +146,16 @@ public class RecentTasksList {
      */
     public synchronized int getTasks(boolean loadKeysOnly,
             Consumer<ArrayList<GroupTask>> callback, Predicate<GroupTask> filter) {
+        return getTasks(loadKeysOnly, callback, filter, taskId -> false);
+    }
+
+    /**
+     * @param keepHidden Returns true for the id of a task to include even if its app is hidden
+     * @see #getTasks(boolean, Consumer, Predicate)
+     */
+    public synchronized int getTasks(boolean loadKeysOnly,
+            Consumer<ArrayList<GroupTask>> callback, Predicate<GroupTask> filter,
+            IntPredicate keepHidden) {
         final int requestLoadId = mChangeId;
         if (mResultsUi.isValidForRequest(requestLoadId, loadKeysOnly)) {
             // The list is up to date, send the callback on the next frame,
@@ -138,7 +163,8 @@ public class RecentTasksList {
             if (callback != null) {
                 // Copy synchronously as the changeId might change by next frame
                 // and filter GroupTasks
-                ArrayList<GroupTask> result = mResultsUi.stream().filter(filter)
+                ArrayList<GroupTask> result = mResultsUi.withoutHidden(keepHidden).stream()
+                        .filter(filter)
                         .map(GroupTask::copy)
                         .collect(Collectors.toCollection(ArrayList<GroupTask>::new));
 
@@ -162,7 +188,8 @@ public class RecentTasksList {
                 mResultsUi = loadResult;
                 if (callback != null) {
                     // filter the tasks if needed before passing them into the callback
-                    ArrayList<GroupTask> result = mResultsUi.stream().filter(filter)
+                    ArrayList<GroupTask> result = mResultsUi.withoutHidden(keepHidden).stream()
+                            .filter(filter)
                             .map(GroupTask::copy)
                             .collect(Collectors.toCollection(ArrayList<GroupTask>::new));
 
@@ -267,6 +294,7 @@ public class RecentTasksList {
         };
 
         TaskLoadResult allTasks = new TaskLoadResult(requestId, loadKeysOnly, rawTasks.size());
+        Set<String> hiddenPackages = new HashSet<>(mHiddenPackages.get());
 
         for (GroupedRecentTaskInfo rawTask : rawTasks) {
             if (DESKTOP_IS_PROTO2_ENABLED && rawTask.getType() == TYPE_FREEFORM) {
@@ -282,6 +310,7 @@ public class RecentTasksList {
                     : Task.from(task1Key, taskInfo1,
                             tmpLockedUsers.get(task1Key.userId) /* isLocked */);
             task1.setLastSnapshotData(taskInfo1);
+            allTasks.markIfHidden(task1Key, hiddenPackages, currentUserId);
             Task task2 = null;
             if (taskInfo2 != null) {
                 Task.TaskKey task2Key = new Task.TaskKey(taskInfo2);
@@ -290,6 +319,7 @@ public class RecentTasksList {
                         : Task.from(task2Key, taskInfo2,
                                 tmpLockedUsers.get(task2Key.userId) /* isLocked */);
                 task2.setLastSnapshotData(taskInfo2);
+                allTasks.markIfHidden(task2Key, hiddenPackages, currentUserId);
             }
             final SplitConfigurationOptions.SplitBounds launcherSplitBounds =
                     convertSplitBounds(rawTask.getSplitBounds());
@@ -369,10 +399,43 @@ public class RecentTasksList {
         // If the result was loaded with keysOnly  = true
         final boolean mKeysOnly;
 
+        private final Set<Integer> mHiddenTaskIds = new HashSet<>();
+
         TaskLoadResult(int requestId, boolean keysOnly, int size) {
             super(size);
             mRequestId = requestId;
             mKeysOnly = keysOnly;
+        }
+
+        /** The hidden app list belongs to the current user, not to its profiles. */
+        void markIfHidden(Task.TaskKey key, Set<String> hiddenPackages, int userId) {
+            if (key.userId == userId && hiddenPackages.contains(key.getPackageName())) {
+                mHiddenTaskIds.add(key.id);
+            }
+        }
+
+        /** Drops tasks of hidden apps. A split pair keeps the half that is not hidden. */
+        List<GroupTask> withoutHidden(IntPredicate keepHidden) {
+            if (mHiddenTaskIds.isEmpty()) {
+                return this;
+            }
+            List<GroupTask> result = new ArrayList<>(size());
+            for (GroupTask group : this) {
+                boolean hide1 = isHidden(group.task1, keepHidden);
+                boolean hide2 = group.task2 != null && isHidden(group.task2, keepHidden);
+                if (!hide1 && !hide2) {
+                    result.add(group);
+                } else if (!hide1) {
+                    result.add(new GroupTask(group.task1, null, null));
+                } else if (group.task2 != null && !hide2) {
+                    result.add(new GroupTask(group.task2, null, null));
+                }
+            }
+            return result;
+        }
+
+        private boolean isHidden(Task task, IntPredicate keepHidden) {
+            return mHiddenTaskIds.contains(task.key.id) && !keepHidden.test(task.key.id);
         }
 
         boolean isValidForRequest(int requestId, boolean loadKeysOnly) {

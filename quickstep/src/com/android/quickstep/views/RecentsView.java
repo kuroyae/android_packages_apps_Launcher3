@@ -2398,8 +2398,19 @@ public abstract class RecentsView<ACTIVITY_TYPE extends StatefulActivity<STATE_T
     public void reloadIfNeeded() {
         if (!mModel.isTaskListValid(mTaskListChangeId)) {
             mTaskListChangeId = mModel.getTasks(this::applyLoadPlan, RecentsFilterState
-                    .getFilter(mFilterState.getPackageNameToFilter()));
+                    .getFilter(mFilterState.getPackageNameToFilter()), this::isRunningTaskId);
         }
+    }
+
+    /**
+     * Swiping up from a hidden app needs its card until the user leaves Overview. Without it the
+     * gesture loses track of the running task and can land on another app.
+     */
+    private boolean isRunningTaskId(int taskId) {
+        for (int id : getTaskIdsForTaskViewId(mRunningTaskViewId)) {
+            if (id == taskId) return taskId != INVALID_TASK_ID;
+        }
+        return false;
     }
 
     /**

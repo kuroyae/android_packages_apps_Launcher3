@@ -2130,32 +2130,41 @@ public class Launcher extends StatefulActivity<LauncherState>
     private boolean handleSpread(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) mConsumeSpread = false;
-        if (mConsumeSpread) return true;
         if (event.getPointerCount() != 2 || !isInState(NORMAL)
                 || mStateManager.isInTransition() || mDragController.isDragging()
                 || getTopOpenViewWithType(this, TYPE_ALL) != null
                 || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
                 || event.getToolType(1) != MotionEvent.TOOL_TYPE_FINGER) {
             mSpreadGesture.reset();
-            return false;
+            return mConsumeSpread;
         }
+        float density = getResources().getDisplayMetrics().density;
         float span = (float) Math.hypot(event.getX(0) - event.getX(1),
-                event.getY(0) - event.getY(1)) / getResources().getDisplayMetrics().density;
+                event.getY(0) - event.getY(1)) / density;
+        float centerX = (event.getX(0) + event.getX(1)) / 2 / density;
+        float centerY = (event.getY(0) + event.getY(1)) / 2 / density;
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
-            mSpreadGesture.begin(span);
+            if (!mConsumeSpread) mSpreadGesture.begin(span, centerX, centerY);
+            return mConsumeSpread;
         } else if (action != MotionEvent.ACTION_MOVE) {
             mSpreadGesture.reset();
-        } else if (mSpreadGesture.update(span)) {
+            return mConsumeSpread;
+        }
+        int result = mSpreadGesture.update(span, centerX, centerY);
+        if (result == SpreadGesture.IGNORED) return mConsumeSpread;
+        if (result == SpreadGesture.PENDING) return true;
+        if (!mConsumeSpread) {
             mConsumeSpread = true;
             mTouchInProgress = false;
             MotionEvent cancel = MotionEvent.obtain(event);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cancel);
             cancel.recycle();
-            startActivity(new Intent(this, HiddenSpaceActivity.class));
-            return true;
         }
-        return false;
+        if (result == SpreadGesture.FIRED) {
+            startActivity(new Intent(this, HiddenSpaceActivity.class));
+        }
+        return true;
     }
 
     @Override
